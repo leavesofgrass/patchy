@@ -67,7 +67,7 @@ class Changing(Case):
         self.assertIn("Level is now 65 percent: Speaker", text)
         self.assertEqual(self.changes(), ["pactl set-sink-volume %s 65%%" % SPEAKER])
         code, text = self.patchy("levels")
-        self.assertIn("3 Speaker: 65 percent", text)
+        self.assertIn("3 at 65 percent: Speaker", text)
 
     def test_level_refuses_what_is_not_0_to_100(self):
         for bad in ("101", "loud", "-5", "150%"):
@@ -194,7 +194,7 @@ class RadioRule(Case):
         self.assertIn("Radio texts: 3", text)
         self.assertIn("3 modem, from the settings", text)
         self.assertIn("Devices marked as a radio's: 4", text)
-        self.lines_fit("\n".join(line for line in text.splitlines() if not line.startswith("Settings file:")))
+        self.lines_fit("\n".join(line for line in text.splitlines() if not line.startswith("/")))
 
     def test_protect_adds_a_text(self):
         code, text = self.patchy("protect", "modem", "--yes")

@@ -16,6 +16,9 @@ from . import settings, tools
 from .term import FAIL, OK, USAGE, confirm, confirm_word, say
 
 
+MONITOR = "Monitor of "
+
+
 class NoServer(Exception):
     """No sound server answered. The text says why, in words."""
 
@@ -92,18 +95,22 @@ def labels(devs):
     Where two or more devices of one card start with the card's name, the
     card's name is left off, so that what differs comes first.
     """
+    def parts(dev):
+        name = full(dev)
+        lead = MONITOR if name.startswith(MONITOR) else ""
+        return lead, name[len(lead) :], props(dev).get("device.description")
+
     counts = {}
     for dev in devs:
-        card = props(dev).get("device.description")
-        if card and full(dev).startswith(card + " "):
-            counts[card] = counts.get(card, 0) + 1
+        lead, rest, card = parts(dev)
+        if card and rest.startswith(card + " "):
+            counts[(lead, card)] = counts.get((lead, card), 0) + 1
     out = []
     for dev in devs:
-        name = full(dev)
-        card = props(dev).get("device.description")
-        if card and counts.get(card, 0) >= 2 and name.startswith(card + " "):
-            name = name[len(card) + 1 :]
-        out.append(name)
+        lead, rest, card = parts(dev)
+        if card and counts.get((lead, card), 0) >= 2 and rest.startswith(card + " "):
+            rest = rest[len(card) + 1 :]
+        out.append(lead + rest)
     return out
 
 
@@ -335,11 +342,13 @@ def level_lines(devs, title):
         return
     say("%s:" % title)
     for number, (dev, name) in enumerate(zip(devs, labels(devs)), 1):
+        # The level comes before the name, so a long name cannot push it
+        # past the fortieth cell.
         have = level(dev)
-        words = "level not read" if have is None else "%d percent" % have
+        words = "level not read" if have is None else "at %d percent" % have
         if dev.get("mute"):
             words += ", muted"
-        say("%d %s: %s" % (number, name, words))
+        say("%d %s: %s" % (number, words, name))
 
 
 @reading
@@ -385,7 +394,9 @@ def cards(args):
     say("Cards: %d" % len(found))
     for number, card in enumerate(found, 1):
         say("%d %s" % (number, full(card)))
-        say("%sProfile: %s" % ("A radio's. " if radio(card) else "", profile_words(card)))
+        if radio(card):
+            say("A radio's.")
+        say("Profile: %s" % profile_words(card))
     return OK
 
 
@@ -404,12 +415,13 @@ def profiles(args):
         return OK
     say("Profiles of %s: %d" % (full(card), len(rows)))
     for number, (name, description, available) in enumerate(rows, 1):
+        # What is so of it comes before its name, which can be long.
         marks = ""
         if name == card.get("active_profile"):
-            marks += ", in use"
-        if not available:
-            marks += ", not available"
-        say("%d %s%s" % (number, description, marks))
+            marks = "in use: "
+        elif not available:
+            marks = "not available: "
+        say("%d %s%s" % (number, marks, description))
     return OK
 
 

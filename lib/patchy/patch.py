@@ -73,8 +73,9 @@ def names():
     """Readable names for the jacks that are sound devices."""
     found = {}
     try:
-        for dev in sound.sinks() + sound.sources(with_monitors=False):
-            found[str(dev.get("name"))] = dev
+        for devs in (sound.sinks(), sound.sources(with_monitors=False)):
+            for dev, short in zip(devs, sound.labels(devs)):
+                found[str(dev.get("name"))] = (dev, short)
     except sound.NoServer:
         pass
     return found
@@ -82,18 +83,17 @@ def names():
 
 def label(jack, devices, out=False):
     """A jack's readable name. An output seen as a source is its monitor."""
-    dev = devices.get(jack)
-    if dev is None:
+    if jack not in devices:
         return jack
+    dev, short = devices[jack]
     if out and dev.get("monitor_source"):
-        return "Monitor of %s" % sound.full(dev)
-    return sound.full(dev)
+        return sound.MONITOR + short
+    return short
 
 
 def is_radio(jack, devices):
-    dev = devices.get(jack)
-    if dev is not None:
-        return sound.radio(dev)
+    if jack in devices:
+        return sound.radio(devices[jack][0])
     return settings.is_radio(jack)
 
 

@@ -122,7 +122,7 @@ def radios(args):
         say("Devices marked as a radio's: none.")
     say("A marked device asks for the word yes.")
     if path is not None and path.is_file():
-        say("Settings file: %s" % path)
+        say("Settings file:", str(path))
     else:
         say("Settings file: none yet.", "To mark more: patchy protect TEXT")
     for fault in faults:
@@ -148,7 +148,7 @@ def protect(args, yes=False):
     if error:
         say("Fail: %s was not written: %s" % (path, error))
         return FAIL
-    say("Marked: %s" % text, "Settings file: %s" % path)
+    say("Marked: %s" % text, "Settings file:", str(path))
     lines = marked()
     say("Devices marked as a radio's now: %d" % len(lines))
     return OK
@@ -189,7 +189,7 @@ def status(args):
     say("Radio devices marked: %d" % len(marked()))
     path = settings.find()
     if path is not None and path.is_file():
-        say("Settings: %s" % path)
+        say("Settings file:", str(path))
     else:
         say("Settings: none yet.")
     return OK

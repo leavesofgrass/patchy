@@ -14,14 +14,14 @@ class Patch(Case):
                 "Sources: 5",
                 "1 Board Audio Mic",
                 "2 modem",
-                "3 Monitor of Board Audio Speaker",
+                "3 Monitor of Speaker",
                 "4 Music Player",
                 "5 Rig USB Audio CODEC, a radio's",
                 "Destinations: 4",
                 "1 Blue Headset",
-                "2 Board Audio Speaker",
-                "3 modem",
-                "4 Rig USB Audio CODEC, a radio's",
+                "2 modem",
+                "3 Rig USB Audio CODEC, a radio's",
+                "4 Speaker",
             ],
         )
 
@@ -34,7 +34,7 @@ class Patch(Case):
                 "1 modem",
                 "Goes to: Rig USB Audio CODEC. A radio's.",
                 "2 Music Player",
-                "Goes to: Board Audio Speaker.",
+                "Goes to: Speaker.",
             ],
         )
 
@@ -59,7 +59,7 @@ class Patch(Case):
     def test_link_twice_changes_nothing_more(self):
         code, text = self.patchy("link", "Music", "to", "Speaker", "--yes")
         self.assertEqual(code, 0)
-        self.assertIn("Already linked: Music Player to Board Audio Speaker", text)
+        self.assertIn("Already linked: Music Player to Speaker", text)
         self.assertEqual(self.changes(), [])
 
     def test_link_asks_first(self):
@@ -70,7 +70,7 @@ class Patch(Case):
     def test_unlink(self):
         code, text = self.patchy("unlink", "Music", "from", "Speaker", "--yes")
         self.assertEqual(code, 0, text)
-        self.assertIn("Unlinked: Music Player from Board Audio Speaker", text)
+        self.assertIn("Unlinked: Music Player from Speaker", text)
         code, text = self.patchy("links")
         self.assertIn("Links: 1", text)
         code, text = self.patchy("unlink", "Music", "from", "Speaker", "--yes")

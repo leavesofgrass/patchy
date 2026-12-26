@@ -63,7 +63,7 @@ class Menu(Case):
 
     def test_a_word_typed_at_the_prompt_runs(self):
         code, text = self.typed([], ["levels", "q"])
-        self.assertIn("3 Speaker: 40 percent", text)
+        self.assertIn("3 at 40 percent: Speaker", text)
 
     def test_a_number_runs_its_word(self):
         code, text = self.typed([], ["13", "q"])
@@ -147,7 +147,7 @@ class Menu(Case):
                 code, text = self.typed([], typed)
                 self.assertEqual(code, 0, text)
                 for line in shown(text, typed):
-                    if line.startswith(("Settings file:", "The list is the file:")):
+                    if line.startswith("/"):
                         continue
                     self.assertLessEqual(len(line), 40, line)
         self.assertEqual(self.changes(), [])

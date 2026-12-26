@@ -75,20 +75,20 @@ class Reading(Case):
 
     def test_levels_one_line_each(self):
         code, text = self.patchy("levels")
-        self.assertIn("1 Blue Headset: 55 percent, muted", text)
-        self.assertIn("3 Speaker: 40 percent", text)
+        self.assertIn("1 at 55 percent, muted: Blue Headset", text)
+        self.assertIn("3 at 40 percent: Speaker", text)
         self.assertIn("Input levels:", text)
 
     def test_cards_and_profiles(self):
         code, text = self.patchy("cards")
         self.assertEqual(
             text.splitlines(),
-            ["Cards: 2", "1 Board Audio", "Profile: Play HiFi Music", "2 USB Audio CODEC", "A radio's. Profile: Analog Stereo Duplex"],
+            ["Cards: 2", "1 Board Audio", "Profile: Play HiFi Music", "2 USB Audio CODEC", "A radio's.", "Profile: Analog Stereo Duplex"],
         )
         code, text = self.patchy("profiles", "Board")
         self.assertIn("Profiles of Board Audio: 4", text)
-        self.assertIn("3 Play HiFi Music, in use", text)
-        self.assertIn("1 HiFi with Headphones, not available", text)
+        self.assertIn("3 in use: Play HiFi Music", text)
+        self.assertIn("1 not available: HiFi with Headphones", text)
 
     def test_status_names_the_defaults(self):
         code, text = self.patchy("status")

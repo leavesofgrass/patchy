@@ -66,7 +66,8 @@ case "$1" in
             grep -v -e "^#" -e "^$" "$TARGETS" | cut -d" " -f1
         else
             echo "Devices to send to: none listed."
-            echo "The list is the file: $TARGETS"
+            echo "The list is this file:"
+            echo "$TARGETS"
         fi
         NOW=$(systemctl --user list-units --no-legend --plain --state=active "patchy-send-*" 2>/dev/null | cut -d" " -f1)
         if [ -n "$NOW" ]; then
