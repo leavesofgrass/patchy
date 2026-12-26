@@ -179,6 +179,9 @@ and `patchy send help` print each word.
 `menu`
 : The numbered menu. It needs a terminal.
 
+`screen`
+: The full screen view. See The full screen view.
+
 `help [WORD]`
 : Every word, or one word's help.
 
@@ -202,6 +205,29 @@ patchy>
 Type a number or any word, then Enter. `m` prints the menu again, `h`
 the help, `q` quits. Enter alone goes back. A list in the menu takes a
 number to act on that line.
+
+## The full screen view
+
+`patchy screen` shows one list at a time on the whole terminal:
+outputs, inputs, programs, links, Bluetooth devices. It is optional
+and never opens by itself. It only runs the same plain words, so it
+can do nothing they cannot.
+
+- The top line says which list this is. The bottom line says what
+  just happened.
+- The chosen line starts with `>` and holds the terminal's cursor.
+  There are no boxes and no colors.
+- Down and Up, or `j` and `k`: the next line, the line before.
+- Right and Left, or Tab: the next list, the list before.
+- Enter: leaves the screen and lists, in plain numbered lines, what
+  can be done with the chosen line. A change asks its usual question
+  there, the word `yes` for a radio's device included.
+- `r` reads the list again. `s` scans for Bluetooth devices.
+  `:` takes any patchy word. `?` lists the keys. `q` leaves.
+
+It uses Python's own curses, so nothing is installed. Where it cannot
+start (no terminal, a terminal that cannot place text, or one smaller
+than 40 by 10), it says why and the line menu opens in its place.
 
 ## Radio devices
 

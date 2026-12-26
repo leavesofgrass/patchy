@@ -54,6 +54,7 @@ TABLE = (
     ("send", "...", "send sound to a device", "Streams"),
     ("protect", "TEXT", "mark a radio's devices", "Other"),
     ("menu", "", "the numbered menu", "Other"),
+    ("screen", "", "the full screen view", "Other"),
     ("help", "[WORD]", "these words", "Other"),
     ("version", "", "the version", "Other"),
 )
@@ -306,6 +307,15 @@ def run(word, args):
 
 
 def main(args):
+    if args == ["screen"]:
+        from . import screen
+
+        code = screen.main()
+        if code is not None:
+            return code
+        if not on_terminal():
+            return FAIL
+        args = ["menu"]
     if not args or args == ["menu"]:
         if not on_terminal():
             if args:

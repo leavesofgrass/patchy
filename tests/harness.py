@@ -4,6 +4,7 @@ Nothing real is called. The commands patchy runs are the stand-ins in
 tests/stand-ins, first on the search path, and they answer from files in
 a folder made for each test. No sound, no window, no Bluetooth.
 """
+import fcntl
 import json
 import os
 import pathlib
@@ -11,9 +12,11 @@ import pty
 import select
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
+import termios
 import unittest
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
@@ -141,6 +144,47 @@ class Case(unittest.TestCase):
         code = process.wait(timeout=timeout)
         text = b"".join(chunks).decode("utf-8", "replace").replace("\r\n", "\n")
         return code, text
+
+    def session(self, args, steps, size=(24, 80), timeout=30):
+        """Run patchy at a made-up terminal of this size, a step at a time.
+
+        Each step is (text to wait for, keys to send then). After the last
+        step patchy must end by itself. Returns (status, all it printed).
+        """
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", size[0], size[1], 0, 0))
+        process = subprocess.Popen(
+            ["sh", str(REPO / "patchy"), *args],
+            stdin=slave,
+            stdout=slave,
+            stderr=slave,
+            env=self.env,
+            start_new_session=True,
+        )
+        os.close(slave)
+        seen = b""
+        mark = 0
+        steps = list(steps)
+        while True:
+            if steps and steps[0][0].encode() in seen[mark:]:
+                mark = len(seen)
+                os.write(master, steps.pop(0)[1].encode())
+            ready, _, _ = select.select([master], [], [], timeout)
+            if not ready:
+                process.kill()
+                waiting = steps[0][0] if steps else "the end"
+                self.fail("patchy stopped answering, waiting for %r. So far: %r" % (waiting, seen))
+            try:
+                chunk = os.read(master, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            seen += chunk
+        os.close(master)
+        code = process.wait(timeout=timeout)
+        self.assertEqual(steps, [], "these steps were never reached; so far: %r" % seen)
+        return code, seen.decode("utf-8", "replace").replace(chr(13) + chr(10), chr(10))
 
     def lines_fit(self, text, width=40):
         long = [line for line in text.splitlines() if len(line) > width]
