@@ -1,0 +1,13 @@
+# targets.example: devices that patchy send knows by name. Made up.
+#
+# Copy to ~/.config/patchy/targets, or to a file named targets beside
+# the patchy command, or name any file in PATCHY_TARGETS.
+#
+# Each line: NAME ADDRESS PORT [LISTENER]
+#   LISTENER  the SSH name of a Linux machine that has patchy. It is
+#             told to play when sending starts, and to go quiet on stop.
+
+# A phone: open rtp://@:8090 in VLC on it.
+phone 192.0.2.10 8090
+# A Linux machine with patchy.
+desk 192.0.2.11 5004 desk

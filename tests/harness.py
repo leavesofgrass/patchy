@@ -107,11 +107,14 @@ class Case(unittest.TestCase):
         )
         return done.returncode, done.stdout
 
-    def typed(self, args, lines, timeout=60):
-        """Run patchy at a made-up terminal, with these lines typed."""
+    def typed(self, args, lines, timeout=60, script=None):
+        """Run patchy at a made-up terminal, with these lines typed.
+
+        With script, that sh script of the repository is run in its place.
+        """
         master, slave = pty.openpty()
         process = subprocess.Popen(
-            ["sh", str(REPO / "patchy"), *args],
+            ["sh", str(REPO / (script or "patchy")), *args],
             stdin=slave,
             stdout=slave,
             stderr=slave,

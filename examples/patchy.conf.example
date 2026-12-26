@@ -1,0 +1,39 @@
+# patchy.conf.example: every setting, with made-up values.
+#
+# patchy needs no settings file. Copy this to one of these places and
+# keep the lines you want:
+#   ~/.config/patchy/patchy.conf
+#   patchy.conf beside the patchy command
+# or name any file in the PATCHY_CONF environment variable.
+#
+# One setting a line: a word, a space, its value. A line that starts
+# with # is a note.
+
+# A sound device or Bluetooth device whose name holds this text is a
+# radio's. Choosing it, or changing its level, asks for the word yes,
+# typed at a terminal, each time. Capital letters do not matter.
+# Built in already: radio, usb audio codec.
+radio field radio
+radio modem
+
+# A short name for a device or a profile whose own name is long. Left
+# of the = is the name as patchy prints it without this line.
+name HDMI / DisplayPort 1 Output (Stereo) = Wall screen
+
+# Streams: patchy listen. The port, and the output to play on, by its
+# sound server name. none means: receive and throw away.
+listen-port 5004
+listen-output none
+# This machine's address that the stream arrives on.
+listen-address 192.0.2.20
+# The SSH name of the machine that sends, for listen start and stop.
+listen-sender bench
+
+# Streams: patchy send. The source to send, by its sound server name.
+# Without it: what this machine is playing.
+send-source alsa_output.example.monitor
+# Another sound server to take the source from.
+send-server unix:/run/example/pulse/native
+
+# How patchy is called on the other machine.
+remote-command patchy
