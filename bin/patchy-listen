@@ -1,0 +1,269 @@
+#!/bin/sh
+# patchy-listen: play a sound stream that arrives over the network.
+#
+# Usage: patchy listen play [MINUTES]   play what arrives, on the set output
+#        patchy listen quiet            stop playing
+#        patchy listen status           say whether it is playing
+#        patchy listen start [MINUTES]  ask the sender for the stream, play it
+#        patchy listen stop             go quiet, and tell the sender to stop
+#        patchy listen check            receive for 10 seconds and measure;
+#                                       plays nothing
+#        patchy listen help             these lines
+#   MINUTES  how long, 1 to 480, default 60
+#
+# Settings, in patchy.conf:
+#   listen-port 5004        the UDP port to listen on
+#   listen-output none      the output to play on, by its sound server name.
+#                           none means: receive and throw away.
+#   listen-address ADDRESS  this machine's address the stream arrives on.
+#                           Without it, the tailnet address is used.
+#   listen-sender NAME      the SSH name of the machine that sends; start,
+#                           stop and check need it
+#   remote-command patchy   how patchy is called on that machine
+#
+# The stream is plain RTP: 16-bit sound, 44100 Hz, one channel. The player
+# is ffmpeg, run as a user service named patchy-listen, so it goes on
+# after you log out and ends by itself when the time is up.
+# A radio's output asks for the word yes at a terminal, each time.
+
+set -u
+. "$(dirname "$0")/patchy-conf.sh"
+
+PORT=$(conf_get listen-port 5004)
+OUTPUT=$(conf_get listen-output none)
+ADDRESS=$(conf_get listen-address "")
+SENDER=$(conf_get listen-sender "")
+REMOTE=$(conf_get remote-command patchy)
+UNIT=patchy-listen
+SDP="$XDG_RUNTIME_DIR/patchy-listen.sdp"
+PROGRESS="$XDG_RUNTIME_DIR/patchy-listen.progress"
+HOST=$(hostname)
+
+usage() {
+    echo "Usage: patchy listen play [MINUTES]"
+    echo "       patchy listen quiet"
+    echo "       patchy listen status"
+    echo "       patchy listen start [MINUTES]"
+    echo "       patchy listen stop"
+    echo "       patchy listen check"
+}
+
+ACTION="${1:-help}"
+MINUTES="${2:-60}"
+if [ "$#" -gt 2 ]; then
+    echo "Fail: too many words." >&2
+    usage >&2
+    exit 2
+fi
+case "$ACTION" in
+    help | -h | --help)
+        usage
+        exit 0
+        ;;
+    play | start)
+        check_minutes "$MINUTES" || exit 2
+        ;;
+    quiet | status | stop | check)
+        if [ "$#" -gt 1 ]; then
+            echo "Fail: $ACTION takes no more words." >&2
+            exit 2
+        fi
+        ;;
+    *)
+        echo "Fail: $ACTION is not a listen word." >&2
+        usage >&2
+        exit 2
+        ;;
+esac
+if ! check_port "$PORT"; then
+    echo "The port is listen-port in the settings." >&2
+    exit 2
+fi
+
+need_address() {
+    if [ -z "$ADDRESS" ] && command -v tailscale >/dev/null 2>&1; then
+        ADDRESS=$(tailscale ip -4 2>/dev/null | head -n 1)
+    fi
+    if [ -z "$ADDRESS" ]; then
+        echo "Fail: no address to listen on." >&2
+        echo "Set listen-address in the settings." >&2
+        exit 1
+    fi
+}
+
+need_sender() {
+    if [ -z "$SENDER" ]; then
+        echo "Fail: no sender is set." >&2
+        echo "Set listen-sender in the settings." >&2
+        exit 1
+    fi
+}
+
+# What the stream is, for ffmpeg. ffmpeg listens only on the address
+# named here.
+write_sdp() {
+    {
+        echo "v=0"
+        echo "o=- 0 0 IN IP4 $ADDRESS"
+        echo "s=patchy"
+        echo "c=IN IP4 $ADDRESS"
+        echo "t=0 0"
+        echo "m=audio $PORT RTP/AVP 11"
+    } >"$SDP"
+}
+
+# The rule for outputs lives in one place, the allow word: the output
+# must exist, and a radio's asks for the word yes at a terminal.
+check_output() {
+    if [ "$OUTPUT" = "none" ]; then
+        return 0
+    fi
+    sh "$PATCHY_HOME/patchy" allow output "$OUTPUT"
+}
+
+running() {
+    systemctl --user is-active --quiet "$UNIT"
+}
+
+play_start() {
+    need_command ffmpeg || return 1
+    need_command systemd-run || return 1
+    check_output || return 1
+    need_address
+    write_sdp
+    systemctl --user stop "$UNIT" >/dev/null 2>&1
+    systemctl --user reset-failed "$UNIT" >/dev/null 2>&1
+    if [ "$OUTPUT" = "none" ]; then
+        set -- -f null -
+    else
+        set -- -f pulse -device "$OUTPUT" -name patchy-listen -buffer_duration 120 patchy
+    fi
+    if ! systemd-run --user --quiet --collect --unit="$UNIT" -p RuntimeMaxSec="$((MINUTES * 60))" -p TimeoutStopSec=2 "$(command -v ffmpeg)" -nostdin -hide_banner -nostats -loglevel error -stats_period 5 -progress "$PROGRESS" -fflags nobuffer -protocol_whitelist file,udp,rtp -i "$SDP" "$@"; then
+        echo "Fail: the player could not be started." >&2
+        return 1
+    fi
+    sleep "${PATCHY_SETTLE:-2}"
+    if ! running; then
+        echo "Fail: the player did not stay up." >&2
+        echo "Its last lines:" >&2
+        journalctl --user-unit "$UNIT" -n 5 --no-pager -o cat 2>/dev/null >&2
+        return 1
+    fi
+    if [ "$OUTPUT" = "none" ]; then
+        echo "Receiving for $MINUTES minutes on $HOST."
+        echo "Nothing is heard: no output is set."
+        echo "Set listen-output in the settings."
+    else
+        echo "Playing for $MINUTES minutes on $HOST."
+        echo "Output: $OUTPUT"
+    fi
+    return 0
+}
+
+play_stop() {
+    if running; then
+        systemctl --user stop "$UNIT"
+        echo "Quiet: $HOST stopped playing."
+    else
+        echo "Nothing was playing on $HOST."
+    fi
+    systemctl --user reset-failed "$UNIT" >/dev/null 2>&1
+    return 0
+}
+
+ask_sender() {
+    ssh -n -o BatchMode=yes -o ConnectTimeout=10 "$SENDER" "$REMOTE" send "$@"
+}
+
+case "$ACTION" in
+    play)
+        play_start || exit 1
+        ;;
+    quiet)
+        play_stop
+        ;;
+    status)
+        if running; then
+            echo "Playing on $HOST, port $PORT."
+            echo "Output: $OUTPUT"
+            echo "Since: $(systemctl --user show "$UNIT" -p ActiveEnterTimestamp --value)"
+            GOT=$(tail -n 20 "$PROGRESS" 2>/dev/null | grep -F -e "out_time=" | tail -n 1 | cut -d= -f2 | cut -d. -f1)
+            echo "Sound received so far: ${GOT:-none yet}"
+        else
+            echo "Not playing on $HOST."
+            echo "Output: $OUTPUT. Port: $PORT."
+        fi
+        ;;
+    start)
+        need_sender
+        need_address
+        play_start || exit 1
+        if ask_sender "$ADDRESS" "$PORT" "$MINUTES" >/dev/null; then
+            echo "$SENDER is sending to $HOST."
+            echo "To stop: patchy listen stop"
+        else
+            echo "Fail: $SENDER did not start sending." >&2
+            play_stop
+            exit 1
+        fi
+        ;;
+    stop)
+        need_sender
+        need_address
+        play_stop
+        ask_sender stop "$ADDRESS" "$PORT"
+        ;;
+    check)
+        need_sender
+        need_command ffmpeg || exit 1
+        if running; then
+            echo "Fail: $HOST is playing now, so the port is in use." >&2
+            echo "Stop it first: patchy listen quiet" >&2
+            exit 1
+        fi
+        need_address
+        write_sdp
+        FAULTS=0
+        if ffmpeg -hide_banner -devices 2>/dev/null | grep -q -F -e pulse; then
+            echo "Pass: this ffmpeg can play through the sound server."
+        else
+            echo "Fail: this ffmpeg has no output to the sound server."
+            FAULTS=1
+        fi
+        echo "Asking $SENDER to send for one minute."
+        if ! ask_sender "$ADDRESS" "$PORT" 1 >/dev/null; then
+            echo "Fail: $SENDER did not start sending." >&2
+            exit 1
+        fi
+        echo "Receiving for 10 seconds. Nothing plays."
+        LOG=$(timeout -k 3 25 ffmpeg -nostdin -hide_banner -nostats -fflags nobuffer -protocol_whitelist file,udp,rtp -i "$SDP" -t 10 -af volumedetect -f null - 2>&1)
+        ask_sender stop "$ADDRESS" "$PORT" >/dev/null 2>&1
+        # Some ffmpeg versions print a first count of 0: take the last.
+        SAMPLES=$(echo "$LOG" | grep -F -e "n_samples:" | tail -n 1 | cut -d: -f2 | cut -d" " -f2)
+        MAX=$(echo "$LOG" | grep -F -e "max_volume:" | tail -n 1 | cut -d: -f2 | cut -d" " -f2)
+        case "$SAMPLES" in
+            "" | *[!0-9]*) SAMPLES=0 ;;
+        esac
+        if [ "$SAMPLES" -eq 0 ]; then
+            echo "Fail: nothing arrived on port $PORT in 25 seconds." >&2
+            echo "$LOG" | tail -n 3 >&2
+            exit 1
+        fi
+        echo "Received: $SAMPLES samples."
+        echo "Loudest point: $MAX dB."
+        WHOLE=${MAX%.*}
+        case "$WHOLE" in
+            "" | -inf | *[!0-9-]*)
+                echo "Pass: the stream arrives. It held silence."
+                ;;
+            *)
+                if [ "$WHOLE" -gt -60 ]; then
+                    echo "Pass: the stream arrives and holds sound."
+                else
+                    echo "Pass: the stream arrives. It held silence."
+                fi
+                ;;
+        esac
+        exit "$FAULTS"
+        ;;
+esac

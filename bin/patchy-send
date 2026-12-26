@@ -1,0 +1,196 @@
+#!/bin/sh
+# patchy-send: send one source's sound to a device over the network.
+#
+# Usage: patchy send NAME [MINUTES]
+#        patchy send ADDRESS PORT [MINUTES]
+#        patchy send stop NAME
+#        patchy send stop ADDRESS PORT
+#        patchy send list
+#        patchy send help
+#   NAME     a device from the targets file
+#   MINUTES  how long to send, 1 to 480, default 60
+#
+# The targets file is patchy/targets in the settings folder, or the file
+# named by PATCHY_TARGETS. Each line: NAME ADDRESS PORT [LISTENER]
+#   LISTENER  the SSH name of a Linux machine that has patchy. It is told
+#             to play when sending starts, and to go quiet on stop.
+#
+# Settings, in patchy.conf:
+#   send-source NAME       the source to send, by its sound server name.
+#                          Without it: what this machine is playing.
+#   send-server ADDRESS    another sound server to take the source from,
+#                          as PULSE_SERVER has it
+#   remote-command patchy  how patchy is called on a listener
+#
+# The stream is plain RTP: 16-bit sound, 44100 Hz, one channel, about
+# 6 MB a minute. A phone, or a computer with VLC, opens rtp://@:PORT
+# The sender is ffmpeg, run as a user service. It ends by itself when its
+# time is up. Sending again to the same device replaces its sender.
+# A radio's source asks for the word yes at a terminal, each time.
+
+set -u
+. "$(dirname "$0")/patchy-conf.sh"
+
+SOURCE=$(conf_get send-source "@DEFAULT_MONITOR@")
+SERVER=$(conf_get send-server "")
+REMOTE=$(conf_get remote-command patchy)
+if [ -n "${PATCHY_TARGETS:-}" ]; then
+    TARGETS="$PATCHY_TARGETS"
+elif [ -f "$CONFIG_DIR/targets" ]; then
+    TARGETS="$CONFIG_DIR/targets"
+else
+    TARGETS="$PATCHY_HOME/targets"
+fi
+
+usage() {
+    echo "Usage: patchy send NAME [MINUTES]"
+    echo "       patchy send ADDRESS PORT [MINUTES]"
+    echo "       patchy send stop NAME"
+    echo "       patchy send stop ADDRESS PORT"
+    echo "       patchy send list"
+}
+
+if [ "$#" -lt 1 ]; then
+    usage >&2
+    exit 2
+fi
+
+case "$1" in
+    help | -h | --help)
+        usage
+        exit 0
+        ;;
+    list)
+        if [ -r "$TARGETS" ] && grep -q -v -e "^#" -e "^$" "$TARGETS"; then
+            echo "Devices to send to:"
+            grep -v -e "^#" -e "^$" "$TARGETS" | cut -d" " -f1
+        else
+            echo "Devices to send to: none listed."
+            echo "The list is the file: $TARGETS"
+        fi
+        NOW=$(systemctl --user list-units --no-legend --plain --state=active "patchy-send-*" 2>/dev/null | cut -d" " -f1)
+        if [ -n "$NOW" ]; then
+            echo "Sending now:"
+            echo "$NOW" | sed -e "s/^patchy-send-//" -e "s/[.]service$//" | awk -F- '{ print $2 "." $3 "." $4 "." $5 " port " $1 }'
+        else
+            echo "Sending now: nothing."
+        fi
+        exit 0
+        ;;
+esac
+
+ACTION=send
+if [ "$1" = "stop" ]; then
+    ACTION=stop
+    shift
+    if [ "$#" -lt 1 ]; then
+        usage >&2
+        exit 2
+    fi
+fi
+
+LISTENER=
+case "$1" in
+    *[!0-9.]*)
+        # The name is compared as plain text with the first field.
+        LINE=
+        if [ -r "$TARGETS" ]; then
+            LINE=$(WANTED="$1" awk '!/^#/ && $1 "" == ENVIRON["WANTED"] "" { print; exit }' "$TARGETS")
+        fi
+        if [ -z "$LINE" ]; then
+            echo "Fail: no device is named $1." >&2
+            echo "See them with: patchy send list" >&2
+            exit 1
+        fi
+        ADDRESS=$(echo "$LINE" | cut -d" " -f2)
+        PORT=$(echo "$LINE" | cut -d" " -f3)
+        LISTENER=$(echo "$LINE" | cut -d" " -f4)
+        MINUTES="${2:-60}"
+        ;;
+    *)
+        ADDRESS="$1"
+        PORT="${2:-}"
+        MINUTES="${3:-60}"
+        ;;
+esac
+
+case "$ADDRESS" in
+    "" | *[!0-9.]* | *..* | .* | *.)
+        echo "Fail: the address is digits and dots." >&2
+        exit 2
+        ;;
+esac
+check_port "$PORT" || exit 2
+check_minutes "$MINUTES" || exit 2
+
+UNIT="patchy-send-$PORT-$(echo "$ADDRESS" | tr . -)"
+
+tell_listener() {
+    ssh -n -o BatchMode=yes -o ConnectTimeout=10 "$LISTENER" "$REMOTE" listen "$@"
+}
+
+stop_sender() {
+    if systemctl --user is-active --quiet "$UNIT"; then
+        systemctl --user stop "$UNIT"
+        systemctl --user reset-failed "$UNIT" >/dev/null 2>&1
+        return 0
+    fi
+    systemctl --user reset-failed "$UNIT" >/dev/null 2>&1
+    return 1
+}
+
+if [ "$ACTION" = "stop" ]; then
+    # The listener first: its player ends cleanly while sound still arrives.
+    if [ -n "$LISTENER" ]; then
+        tell_listener quiet
+    fi
+    if stop_sender; then
+        echo "Stopped: sending to $ADDRESS port $PORT."
+    else
+        echo "Nothing was sending to $ADDRESS port $PORT."
+    fi
+    exit 0
+fi
+
+need_command ffmpeg || exit 1
+need_command systemd-run || exit 1
+if [ -n "$SERVER" ]; then
+    PULSE_SERVER="$SERVER"
+    export PULSE_SERVER
+fi
+# The rule for sources lives in one place, the allow word: the source
+# must exist, and a radio's asks for the word yes at a terminal.
+sh "$PATCHY_HOME/patchy" allow source "$SOURCE" || exit 1
+
+stop_sender
+if [ -n "$SERVER" ]; then
+    set -- --setenv=PULSE_SERVER="$SERVER"
+else
+    set --
+fi
+if ! systemd-run --user --quiet --collect --unit="$UNIT" -p RuntimeMaxSec="$((MINUTES * 60))" -p TimeoutStopSec=2 "$@" "$(command -v ffmpeg)" -nostdin -hide_banner -nostats -loglevel error -f pulse -sample_rate 44100 -channels 1 -fragment_size 1764 -i "$SOURCE" -ac 1 -ar 44100 -c:a pcm_s16be -f rtp "rtp://$ADDRESS:$PORT?pkt_size=1000"; then
+    echo "Fail: the sender did not start." >&2
+    exit 1
+fi
+sleep "${PATCHY_SETTLE:-2}"
+if ! systemctl --user is-active --quiet "$UNIT"; then
+    echo "Fail: the sender did not stay up." >&2
+    echo "Its last lines:" >&2
+    journalctl --user-unit "$UNIT" -n 5 --no-pager -o cat 2>/dev/null >&2
+    exit 1
+fi
+echo "Sending to $ADDRESS port $PORT."
+echo "For $MINUTES minutes, about 6 MB a minute."
+
+if [ -n "$LISTENER" ]; then
+    if tell_listener play "$MINUTES"; then
+        echo "To stop: patchy send stop $ADDRESS $PORT"
+    else
+        echo "Fail: $LISTENER did not start playing." >&2
+        echo "Sending is stopped again." >&2
+        stop_sender
+        exit 1
+    fi
+else
+    echo "On the device, open rtp://@:$PORT in VLC."
+fi
