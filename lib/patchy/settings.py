@@ -19,6 +19,7 @@ import re
 BUILT_IN = ("radio", "usb audio codec")
 KEYS = (
     "radio",
+    "name",
     "listen-port",
     "listen-output",
     "listen-address",
@@ -87,6 +88,24 @@ def radio_texts():
         if word == "radio" and plain(value) and plain(value) not in texts:
             texts.append(plain(value))
     return texts
+
+
+def short(text):
+    """The short name the settings give this name, or the name itself.
+
+    A line reads: name LONG NAME = SHORT NAME. The long name is the whole
+    name as patchy prints it without the line. Only what is printed
+    changes: a radio is still marked by the device's own names.
+    """
+    _, pairs, _ = read()
+    have = plain(text)
+    for word, value in pairs:
+        if word != "name":
+            continue
+        long_name, mark, short_name = value.rpartition(" = ")
+        if mark and short_name.strip() and plain(long_name) == have:
+            return short_name.strip()
+    return text
 
 
 def is_radio(*names):

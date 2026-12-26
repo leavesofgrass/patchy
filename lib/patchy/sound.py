@@ -110,7 +110,7 @@ def labels(devs):
         lead, rest, card = parts(dev)
         if card and counts.get((lead, card), 0) >= 2 and rest.startswith(card + " "):
             rest = rest[len(card) + 1 :]
-        out.append(lead + rest)
+        out.append(lead + settings.short(rest))
     return out
 
 
@@ -374,6 +374,7 @@ def profile_list(card):
         for value in found:
             if isinstance(value, dict) and value.get("name"):
                 rows.append((value["name"], str(value.get("description") or value["name"]), value.get("available", True) is not False))
+    rows = [(name, settings.short(description), available) for name, description, available in rows]
     return sorted(rows, key=lambda row: (row[1].casefold(), row[0]))
 
 

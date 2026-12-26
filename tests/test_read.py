@@ -127,6 +127,35 @@ class Reading(Case):
         self.assertIn("Usage: patchy WORD, or patchy alone.", text)
 
 
+class ShortNames(Case):
+    def test_a_name_line_gives_a_short_name_everywhere(self):
+        self.settings("name HDMI 1 = Wall screen", "name Play HiFi Music = HiFi", "name nothing here = x")
+        code, text = self.patchy("outputs")
+        self.assertEqual(code, 0, text)
+        self.assertIn("2 Wall screen", text)
+        self.assertNotIn("HDMI 1", text)
+        code, text = self.patchy("levels")
+        self.assertIn("2 at 100 percent: Wall screen", text)
+        code, text = self.patchy("cards")
+        self.assertIn("Profile: HiFi", text)
+        code, text = self.patchy("output", "wall", "--yes")
+        self.assertEqual(code, 0, text)
+        self.assertIn("Default output is now: Wall screen", text)
+
+    def test_a_short_name_does_not_hide_a_radio(self):
+        self.settings("name Rig USB Audio CODEC = Desk box")
+        code, text = self.patchy("outputs")
+        self.assertIn("5 Desk box\nA radio's.", text)
+        code, text = self.patchy("output", "5", "--yes")
+        self.assertEqual(code, 1)
+        self.assertEqual(self.changes(), [])
+
+    def test_a_name_line_with_no_short_name_changes_nothing(self):
+        self.settings("name HDMI 1")
+        code, text = self.patchy("outputs")
+        self.assertIn("2 HDMI 1", text)
+
+
 class NoSoundServer(Case):
     def test_alsa_cards_are_listed_read_only(self):
         self.mood("no-server")
