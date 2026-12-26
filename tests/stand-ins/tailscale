@@ -1,0 +1,5 @@
+#!/bin/sh
+# tailscale, a stand-in for the tests. Its address is one kept for
+# documents, which belongs to no machine.
+echo "tailscale $*" >>"$TEST_STATE/calls.log"
+[ -e "$TEST_STATE/no-tailnet" ] || echo "192.0.2.5"

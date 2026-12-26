@@ -1,0 +1,15 @@
+#!/bin/sh
+# ffmpeg, a stand-in for the tests. It plays, sends and receives nothing.
+echo "ffmpeg $*" >>"$TEST_STATE/calls.log"
+case "$*" in
+    *-devices*)
+        [ -e "$TEST_STATE/no-pulse" ] || echo " DE pulse           Pulse audio output"
+        ;;
+    *volumedetect*)
+        if [ ! -e "$TEST_STATE/nothing-arrives" ]; then
+            echo "[Parsed_volumedetect_0] n_samples: 441000" >&2
+            echo "[Parsed_volumedetect_0] max_volume: -18.5 dB" >&2
+        fi
+        ;;
+esac
+exit 0

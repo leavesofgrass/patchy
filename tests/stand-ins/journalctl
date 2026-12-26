@@ -1,0 +1,4 @@
+#!/bin/sh
+# journalctl, a stand-in for the tests.
+echo "journalctl $*" >>"$TEST_STATE/calls.log"
+echo "stand-in: the unit ended."

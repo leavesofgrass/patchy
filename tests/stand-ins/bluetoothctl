@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""bluetoothctl, a stand-in for the tests. It reaches no Bluetooth.
+
+It answers from blue.json in TEST_STATE and writes changes back there.
+A device with "hidden" shows up after a scan. A device with "refuses"
+does not pair. A device with "arrives" pairs itself during a wait.
+"""
+import json
+import os
+import sys
+
+state = os.environ["TEST_STATE"]
+args = sys.argv[1:]
+with open(os.path.join(state, "calls.log"), "a", encoding="utf-8") as log:
+    log.write("bluetoothctl " + " ".join(args) + "\n")
+path = os.path.join(state, "blue.json")
+with open(path, encoding="utf-8") as handle:
+    data = json.load(handle)
+
+
+def save():
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(data, handle)
+
+
+def find(address):
+    for dev in data["devices"]:
+        if dev["Address"] == address and not dev.get("hidden"):
+            return dev
+    print("Device %s not available" % address)
+    sys.exit(1)
+
+
+def word(flag):
+    return "yes" if flag else "no"
+
+
+if data.get("none"):
+    print("No default controller available")
+    sys.exit(1)
+if args[:1] == ["--timeout"]:
+    rest = args[2:]
+    if rest == ["scan", "on"]:
+        for dev in data["devices"]:
+            dev.pop("hidden", None)
+        save()
+        print("Discovery started")
+    elif not rest:
+        sys.stdin.read()
+        for dev in data["devices"]:
+            if dev.pop("arrives", None):
+                dev["Paired"] = True
+        save()
+    sys.exit(0)
+control = data["controller"]
+if args == ["show"]:
+    print("Controller 00:00:5E:00:53:01 (public)")
+    print("\tName: %s" % control["Alias"])
+    print("\tAlias: %s" % control["Alias"])
+    for key in ("Powered", "Discoverable", "Pairable", "Discovering"):
+        print("\t%s: %s" % (key, word(control.get(key))))
+elif args == ["devices"]:
+    for dev in data["devices"]:
+        if not dev.get("hidden"):
+            print("Device %s %s" % (dev["Address"], dev.get("Alias") or dev["Address"].replace(":", "-")))
+elif len(args) == 2 and args[0] == "info":
+    dev = find(args[1])
+    print("Device %s (public)" % dev["Address"])
+    if dev.get("Name"):
+        print("\tName: %s" % dev["Name"])
+    print("\tAlias: %s" % (dev.get("Alias") or dev["Address"].replace(":", "-")))
+    if dev.get("Icon"):
+        print("\tIcon: %s" % dev["Icon"])
+    for key in ("Paired", "Trusted", "Blocked", "Connected"):
+        print("\t%s: %s" % (key, word(dev.get(key))))
+    print("DBG: cs_proxies is empty")
+    print("\tBREDR.Paired: %s" % word(dev.get("Paired")))
+elif len(args) == 2 and args[0] in ("pair", "trust", "connect", "disconnect", "remove"):
+    dev = find(args[1])
+    print("Attempting to %s %s" % (args[0], dev["Address"]))
+    if args[0] == "pair":
+        if dev.get("refuses"):
+            print("Failed to pair: org.bluez.Error.AuthenticationFailed")
+            sys.exit(1)
+        dev["Paired"] = True
+        print("Pairing successful")
+    elif args[0] == "trust":
+        dev["Trusted"] = True
+    elif args[0] == "connect":
+        if dev.get("asleep"):
+            print("Failed to connect: org.bluez.Error.Failed")
+            sys.exit(1)
+        dev["Connected"] = True
+        print("Connection successful")
+    elif args[0] == "disconnect":
+        dev["Connected"] = False
+    else:
+        data["devices"].remove(dev)
+        print("Device has been removed")
+    save()
+elif len(args) == 2 and args[0] in ("discoverable", "pairable") and args[1] in ("on", "off"):
+    control[args[0].capitalize()] = args[1] == "on"
+    save()
+else:
+    print("Invalid command in menu main: " + " ".join(args))
+    sys.exit(1)

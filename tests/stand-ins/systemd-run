@@ -1,0 +1,14 @@
+#!/bin/sh
+# systemd-run, a stand-in for the tests. It notes the unit as running
+# and starts nothing. With the file run-fails in TEST_STATE it fails;
+# with unit-dies the unit is not there afterwards.
+echo "systemd-run $*" >>"$TEST_STATE/calls.log"
+[ -e "$TEST_STATE/run-fails" ] && exit 1
+for WORD in "$@"; do
+    case "$WORD" in
+        --unit=*)
+            [ -e "$TEST_STATE/unit-dies" ] || : >"$TEST_STATE/unit-${WORD#--unit=}"
+            ;;
+    esac
+done
+exit 0
