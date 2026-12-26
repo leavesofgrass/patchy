@@ -1,0 +1,53 @@
+#!/bin/sh
+# patchy: a patch bay for sound and Bluetooth devices on Linux.
+#
+# Usage: patchy            the menu, on a terminal
+#        patchy WORD ...   one plain word; patchy help lists them
+#
+# This file only finds its own folder and Python 3, then hands over:
+# the stream words, listen and send, to the sh scripts in bin, and every
+# other word to the Python code in lib. Nothing is installed; the folder
+# can sit anywhere.
+
+set -u
+
+SELF="$0"
+# Follow links, so that a link in a bin folder still finds the real folder.
+while [ -L "$SELF" ]; do
+    TARGET=$(readlink "$SELF")
+    case "$TARGET" in
+        /*) SELF="$TARGET" ;;
+        *) SELF="$(dirname "$SELF")/$TARGET" ;;
+    esac
+done
+PATCHY_HOME=$(cd "$(dirname "$SELF")" && pwd)
+export PATCHY_HOME
+
+# A command sent over SSH has no runtime folder set, and the sound server
+# is found through it.
+if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
+    RUN="/run/user/$(id -u)"
+    if [ -d "$RUN" ]; then
+        XDG_RUNTIME_DIR="$RUN"
+        export XDG_RUNTIME_DIR
+    fi
+fi
+
+case "${1:-}" in
+    listen)
+        shift
+        exec sh "$PATCHY_HOME/bin/patchy-listen" "$@"
+        ;;
+    send)
+        shift
+        exec sh "$PATCHY_HOME/bin/patchy-send" "$@"
+        ;;
+esac
+
+PYTHON=${PATCHY_PYTHON:-python3}
+if ! command -v "$PYTHON" >/dev/null 2>&1; then
+    echo "Fail: patchy needs Python 3.11 or later."
+    echo "No command named $PYTHON was found."
+    exit 1
+fi
+exec "$PYTHON" -I "$PATCHY_HOME/lib/main.py" "$@"

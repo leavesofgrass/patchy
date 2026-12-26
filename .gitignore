@@ -1,0 +1,6 @@
+# Scratch files of a working session, and a local settings file.
+/.tmp/
+/patchy.conf
+/targets
+__pycache__/
+*.pyc

@@ -1,0 +1,2 @@
+# Every file here runs or is read on Linux: line feeds only.
+* text=auto eol=lf
