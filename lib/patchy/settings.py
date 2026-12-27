@@ -20,6 +20,7 @@ BUILT_IN = ("radio", "usb audio codec")
 KEYS = (
     "radio",
     "name",
+    "sound-server",
     "listen-port",
     "listen-output",
     "listen-address",

@@ -11,7 +11,7 @@ was. 2 the words were not understood.
 import os
 import subprocess
 
-from . import VERSION, blue, settings, sound
+from . import VERSION, blue, settings, sound, tools
 from .term import FAIL, OK, USAGE, confirm, on_terminal, say
 
 # word, what follows it, what it does, group. Each help line fits 40 cells
@@ -193,6 +193,11 @@ def status(args):
         say("Settings file:", str(path))
     else:
         say("Settings: none yet.")
+    server = tools.sound_server()
+    if server:
+        say("Sound server used:", server)
+    if tools.in_container():
+        say("This is inside a container.")
     return OK
 
 

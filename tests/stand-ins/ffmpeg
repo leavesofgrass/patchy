@@ -11,5 +11,14 @@ case "$*" in
             echo "[Parsed_volumedetect_0] max_volume: -18.5 dB" >&2
         fi
         ;;
+    *)
+        # A sender or a player. With the file ffmpeg-stays in TEST_STATE
+        # it goes on, as the real one does, until it is stopped. What
+        # sound server it was given is noted.
+        echo "server-for-ffmpeg ${PULSE_SERVER:-none}" >>"$TEST_STATE/calls.log"
+        if [ -e "$TEST_STATE/ffmpeg-stays" ]; then
+            exec sleep 120
+        fi
+        ;;
 esac
 exit 0

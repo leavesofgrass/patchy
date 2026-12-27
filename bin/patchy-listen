@@ -17,13 +17,18 @@
 #                           none means: receive and throw away.
 #   listen-address ADDRESS  this machine's address the stream arrives on.
 #                           Without it, the tailnet address is used.
+#                           0.0.0.0 means every address, as a container
+#                           with a published port needs.
+#   sound-server ADDRESS    the sound server for everything patchy does,
+#                           such as a socket mounted into a container
 #   listen-sender NAME      the SSH name of the machine that sends; start,
 #                           stop and check need it
 #   remote-command patchy   how patchy is called on that machine
 #
 # The stream is plain RTP: 16-bit sound, 44100 Hz, one channel. The player
-# is ffmpeg, run as a user service named patchy-listen, so it goes on
-# after you log out and ends by itself when the time is up.
+# is ffmpeg, run as a systemd user service named patchy-listen, or
+# directly where there is no systemd, as in a container. Either way it
+# goes on after you log out and ends by itself when the time is up.
 # A radio's output asks for the word yes at a terminal, each time.
 
 set -u
@@ -35,8 +40,8 @@ ADDRESS=$(conf_get listen-address "")
 SENDER=$(conf_get listen-sender "")
 REMOTE=$(conf_get remote-command patchy)
 UNIT=patchy-listen
-SDP="$XDG_RUNTIME_DIR/patchy-listen.sdp"
-PROGRESS="$XDG_RUNTIME_DIR/patchy-listen.progress"
+SDP="$RUN_DIR/patchy-listen.sdp"
+PROGRESS="$RUN_DIR/patchy-listen.progress"
 HOST=$(hostname)
 
 usage() {
@@ -122,23 +127,26 @@ check_output() {
 }
 
 running() {
-    systemctl --user is-active --quiet "$UNIT"
+    job_running "$UNIT"
 }
 
 play_start() {
     need_command ffmpeg || return 1
-    need_command systemd-run || return 1
+    job_need || return 1
     check_output || return 1
     need_address
     write_sdp
-    systemctl --user stop "$UNIT" >/dev/null 2>&1
-    systemctl --user reset-failed "$UNIT" >/dev/null 2>&1
+    job_stop "$UNIT" >/dev/null 2>&1
+    JOB_SETENV=
+    if [ -n "${PULSE_SERVER:-}" ]; then
+        JOB_SETENV="PULSE_SERVER=$PULSE_SERVER"
+    fi
     if [ "$OUTPUT" = "none" ]; then
         set -- -f null -
     else
         set -- -f pulse -device "$OUTPUT" -name patchy-listen -buffer_duration 120 patchy
     fi
-    if ! systemd-run --user --quiet --collect --unit="$UNIT" -p RuntimeMaxSec="$((MINUTES * 60))" -p TimeoutStopSec=2 "$(command -v ffmpeg)" -nostdin -hide_banner -nostats -loglevel error -stats_period 5 -progress "$PROGRESS" -fflags nobuffer -protocol_whitelist file,udp,rtp -i "$SDP" "$@"; then
+    if ! job_start "$UNIT" "$((MINUTES * 60))" "$(command -v ffmpeg)" -nostdin -hide_banner -nostats -loglevel error -stats_period 5 -progress "$PROGRESS" -fflags nobuffer -protocol_whitelist file,udp,rtp -i "$SDP" "$@"; then
         echo "Fail: the player could not be started." >&2
         return 1
     fi
@@ -146,7 +154,7 @@ play_start() {
     if ! running; then
         echo "Fail: the player did not stay up." >&2
         echo "Its last lines:" >&2
-        journalctl --user-unit "$UNIT" -n 5 --no-pager -o cat 2>/dev/null >&2
+        job_last "$UNIT" >&2
         return 1
     fi
     if [ "$OUTPUT" = "none" ]; then
@@ -161,13 +169,11 @@ play_start() {
 }
 
 play_stop() {
-    if running; then
-        systemctl --user stop "$UNIT"
+    if job_stop "$UNIT"; then
         echo "Quiet: $HOST stopped playing."
     else
         echo "Nothing was playing on $HOST."
     fi
-    systemctl --user reset-failed "$UNIT" >/dev/null 2>&1
     return 0
 }
 
@@ -186,7 +192,7 @@ case "$ACTION" in
         if running; then
             echo "Playing on $HOST, port $PORT."
             echo "Output: $OUTPUT"
-            echo "Since: $(systemctl --user show "$UNIT" -p ActiveEnterTimestamp --value)"
+            echo "Since: $(job_since "$UNIT")"
             GOT=$(tail -n 20 "$PROGRESS" 2>/dev/null | grep -F -e "out_time=" | tail -n 1 | cut -d= -f2 | cut -d. -f1)
             echo "Sound received so far: ${GOT:-none yet}"
         else

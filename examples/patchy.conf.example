@@ -20,6 +20,10 @@ radio modem
 # of the = is the name as patchy prints it without this line.
 name HDMI / DisplayPort 1 Output (Stereo) = Wall screen
 
+# Another sound server for everything patchy does, such as the
+# machine's sound socket mounted into a container.
+sound-server unix:/run/example/host-sound/native
+
 # Streams: patchy listen. The port, and the output to play on, by its
 # sound server name. none means: receive and throw away.
 listen-port 5004

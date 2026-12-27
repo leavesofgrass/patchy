@@ -20,11 +20,14 @@
 #                          Without it: what this machine is playing.
 #   send-server ADDRESS    another sound server to take the source from,
 #                          as PULSE_SERVER has it
+#   sound-server ADDRESS   the sound server for everything patchy does,
+#                          such as a socket mounted into a container
 #   remote-command patchy  how patchy is called on a listener
 #
 # The stream is plain RTP: 16-bit sound, 44100 Hz, one channel, about
 # 6 MB a minute. A phone, or a computer with VLC, opens rtp://@:PORT
-# The sender is ffmpeg, run as a user service. It ends by itself when its
+# The sender is ffmpeg, run as a systemd user service, or directly where
+# there is no systemd, as in a container. It ends by itself when its
 # time is up. Sending again to the same device replaces its sender.
 # A radio's source asks for the word yes at a terminal, each time.
 
@@ -69,10 +72,10 @@ case "$1" in
             echo "The list is this file:"
             echo "$TARGETS"
         fi
-        NOW=$(systemctl --user list-units --no-legend --plain --state=active "patchy-send-*" 2>/dev/null | cut -d" " -f1)
+        NOW=$(job_list patchy-send-)
         if [ -n "$NOW" ]; then
             echo "Sending now:"
-            echo "$NOW" | sed -e "s/^patchy-send-//" -e "s/[.]service$//" | awk -F- '{ print $2 "." $3 "." $4 "." $5 " port " $1 }'
+            echo "$NOW" | sed -e "s/^patchy-send-//" | awk -F- '{ print $2 "." $3 "." $4 "." $5 " port " $1 }'
         else
             echo "Sending now: nothing."
         fi
@@ -131,13 +134,7 @@ tell_listener() {
 }
 
 stop_sender() {
-    if systemctl --user is-active --quiet "$UNIT"; then
-        systemctl --user stop "$UNIT"
-        systemctl --user reset-failed "$UNIT" >/dev/null 2>&1
-        return 0
-    fi
-    systemctl --user reset-failed "$UNIT" >/dev/null 2>&1
-    return 1
+    job_stop "$UNIT"
 }
 
 if [ "$ACTION" = "stop" ]; then
@@ -154,7 +151,7 @@ if [ "$ACTION" = "stop" ]; then
 fi
 
 need_command ffmpeg || exit 1
-need_command systemd-run || exit 1
+job_need || exit 1
 if [ -n "$SERVER" ]; then
     PULSE_SERVER="$SERVER"
     export PULSE_SERVER
@@ -164,20 +161,19 @@ fi
 sh "$PATCHY_HOME/patchy" allow source "$SOURCE" || exit 1
 
 stop_sender
-if [ -n "$SERVER" ]; then
-    set -- --setenv=PULSE_SERVER="$SERVER"
-else
-    set --
+JOB_SETENV=
+if [ -n "${PULSE_SERVER:-}" ]; then
+    JOB_SETENV="PULSE_SERVER=$PULSE_SERVER"
 fi
-if ! systemd-run --user --quiet --collect --unit="$UNIT" -p RuntimeMaxSec="$((MINUTES * 60))" -p TimeoutStopSec=2 "$@" "$(command -v ffmpeg)" -nostdin -hide_banner -nostats -loglevel error -f pulse -sample_rate 44100 -channels 1 -fragment_size 1764 -i "$SOURCE" -ac 1 -ar 44100 -c:a pcm_s16be -f rtp "rtp://$ADDRESS:$PORT?pkt_size=1000"; then
+if ! job_start "$UNIT" "$((MINUTES * 60))" "$(command -v ffmpeg)" -nostdin -hide_banner -nostats -loglevel error -f pulse -sample_rate 44100 -channels 1 -fragment_size 1764 -i "$SOURCE" -ac 1 -ar 44100 -c:a pcm_s16be -f rtp "rtp://$ADDRESS:$PORT?pkt_size=1000"; then
     echo "Fail: the sender did not start." >&2
     exit 1
 fi
 sleep "${PATCHY_SETTLE:-2}"
-if ! systemctl --user is-active --quiet "$UNIT"; then
+if ! job_running "$UNIT"; then
     echo "Fail: the sender did not stay up." >&2
     echo "Its last lines:" >&2
-    journalctl --user-unit "$UNIT" -n 5 --no-pager -o cat 2>/dev/null >&2
+    job_last "$UNIT" >&2
     exit 1
 fi
 echo "Sending to $ADDRESS port $PORT."

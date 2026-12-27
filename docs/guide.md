@@ -171,6 +171,37 @@ MINUTES is 1 to 480, 60 if not given. The stream is plain RTP: 16-bit
 sound, 44100 Hz, one channel, about 6 MB a minute. `patchy listen help`
 and `patchy send help` print each word.
 
+## Inside a container
+
+patchy runs inside a container, and sound can go from inside to
+outside in two ways. Neither has been tried with real sound yet.
+
+A stream, from inside to anywhere:
+
+- `patchy send` inside the container, to a Linux machine that runs
+  `patchy listen`, or to a phone that opens `rtp://@:PORT` in VLC.
+- A container has no systemd. patchy sees that and runs the sender or
+  the player directly. It still ends by itself when its time is up,
+  and `send stop`, `send list`, `listen quiet` and `listen status`
+  work the same.
+- To listen inside a container, publish the port as UDP and set
+  `listen-address 0.0.0.0`.
+- The container needs `ffmpeg` and `timeout`, and a sound server of
+  its own or the machine's socket, below.
+
+The machine's sound socket, mounted into the container:
+
+- Mount the machine's sound socket into the container, and name it in
+  the settings: `sound-server unix:/path/in/container/native`.
+  The `PULSE_SERVER` environment variable does the same and wins.
+- patchy inside then reads and changes the machine's own outputs,
+  inputs and programs. A program inside the container shows up under
+  `programs` outside, and `move` routes it.
+- The container needs `pactl`.
+
+`patchy status` says which sound server is used, and says so when it
+is inside a container.
+
 ## Other words
 
 `protect TEXT`
@@ -259,6 +290,7 @@ One setting a line: a word, a space, its value. `#` starts a note.
 | --- | --- |
 | `radio` | A text that marks a radio's device. |
 | `name` | `LONG NAME = SHORT NAME`, for a long device name. |
+| `sound-server` | Another sound server for everything patchy does. |
 | `listen-port` | The port to listen on. 5004 if not set. |
 | `listen-output` | The output to play a stream on. |
 | `listen-address` | This machine's address for the stream. |

@@ -12,6 +12,8 @@ state = os.environ["TEST_STATE"]
 args = sys.argv[1:]
 with open(os.path.join(state, "calls.log"), "a", encoding="utf-8") as log:
     log.write("pactl " + " ".join(args) + "\n")
+    if os.environ.get("PULSE_SERVER"):
+        log.write("server-for-pactl " + os.environ["PULSE_SERVER"] + "\n")
 
 
 def mood(name):
