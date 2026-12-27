@@ -4,3 +4,4 @@
 /targets
 __pycache__/
 *.pyc
+docs/plan.md

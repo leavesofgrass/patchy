@@ -148,7 +148,6 @@ alphabetical order.
 ## Read more
 
 - [The guide](docs/guide.md): every word, every setting.
-- [The plan](docs/plan.md): what is built and what is open.
 - [Research notes](docs/research/): the patch bay idea, text
   interfaces, uses, Bluetooth.
 - [Examples](examples/): a settings file, a targets file and a small
