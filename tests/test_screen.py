@@ -96,6 +96,14 @@ class Screen(Case):
         code, text = self.session(["screen"], steps)
         self.assertIn("3 at 40 percent: Speaker", text)
 
+    def test_keys_typed_ahead_are_not_lost(self):
+        # The help key, Enter and q arrive in one burst. The q must still
+        # reach the screen after the question outside it.
+        code, text = self.session(["screen"], [(KEYS, "?" + ENTER + "q")])
+        self.assertEqual(code, 0, text)
+        self.assertIn("patchy screen: the keys", text)
+        self.assertEqual(text.count("73, patchy out."), 1, text)
+
     def test_the_keys_are_listed(self):
         steps = [(KEYS, "?"), (BACK, ENTER), ("Ready.", "q")]
         code, text = self.session(["screen"], steps)

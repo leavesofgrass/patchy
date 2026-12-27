@@ -6,6 +6,7 @@ a terminal, each time; with no terminal it is refused, and no option
 skips that.
 """
 
+import os
 import sys
 
 OK = 0
@@ -46,8 +47,34 @@ def read_line(prompt):
     """One typed line, without its end. Raises Leave when input ends."""
     sys.stdout.write(prompt)
     sys.stdout.flush()
-    line = sys.stdin.readline()
-    if line == "":
+    # Read one byte at a time and stop at the line's end. A larger read
+    # would take keys typed ahead, and the full screen view, which reads
+    # the terminal itself, would never see them.
+    try:
+        handle = sys.stdin.fileno()
+    except (AttributeError, OSError, ValueError):
+        handle = None
+    if handle is None:
+        line = sys.stdin.readline()
+        ended = line == ""
+    else:
+        typed = bytearray()
+        ended = False
+        while True:
+            try:
+                byte = os.read(handle, 1)
+            except InterruptedError:
+                continue
+            except OSError:
+                byte = b""
+            if not byte:
+                ended = not typed
+                break
+            if byte == b"\n":
+                break
+            typed += byte
+        line = typed.decode("utf-8", errors="replace")
+    if ended:
         print()
         raise Leave()
     return line.strip()
