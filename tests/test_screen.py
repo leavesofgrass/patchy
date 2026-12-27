@@ -29,6 +29,7 @@ class Screen(Case):
         self.assertNotIn("> 3 Speaker", text)
         self.assertIn("Ready. ? for the keys.", text)
         self.assertTrue(text.rstrip().endswith("73, patchy out."))
+        self.assertEqual(text.count("73, patchy out."), 1, text)
         self.assertEqual(self.changes(), [])
 
     def test_enter_offers_what_can_be_done_and_asks_before_a_change(self):
