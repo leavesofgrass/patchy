@@ -135,7 +135,7 @@ alphabetical order.
 
 ## Good to know
 
-- Tested so far: 136 tests against stand-ins for the sound and
+- Tested so far: 139 tests against stand-ins for the sound and
   Bluetooth commands, in containers with no network. The reading words
   were also read on one real machine.
 - Not yet tested: any change on a real machine, real pairing, a real

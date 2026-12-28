@@ -1,5 +1,6 @@
 """The way in for the patchy command. The sh file named patchy runs this."""
 
+import os
 import pathlib
 import sys
 
@@ -12,12 +13,38 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 from patchy import words  # noqa: E402
 
-if __name__ == "__main__":
+
+def reader_left():
+    """The reader of our lines has gone, as with a pipe into head.
+
+    Point standard output at nothing, so that Python's last flush on the
+    way out has somewhere to go and prints no complaint.
+    """
     try:
-        sys.exit(words.main(sys.argv[1:]))
+        nothing = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(nothing, sys.stdout.fileno())
+        os.close(nothing)
+    except (AttributeError, OSError, ValueError):
+        pass
+
+
+def run(args):
+    try:
+        try:
+            status = words.main(args)
+        except SystemExit as leave:
+            status = leave.code
+        # Flush here, where a closed pipe can still be caught.
+        sys.stdout.flush()
     except KeyboardInterrupt:
         print()
         print("Stopped.")
-        sys.exit(130)
+        status = 130
     except BrokenPipeError:
-        sys.exit(1)
+        reader_left()
+        status = 1
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(run(sys.argv[1:]))
